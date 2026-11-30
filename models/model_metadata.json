@@ -1,0 +1,210 @@
+{
+  "categorical_options": {
+    "gender": [
+      "Female",
+      "Male"
+    ],
+    "governorate": [
+      "Alexandria",
+      "Assiut",
+      "Aswan",
+      "Beni Suef",
+      "Cairo",
+      "Dakahlia",
+      "Gharbia",
+      "Giza",
+      "Minya",
+      "Sharqia"
+    ],
+    "contract_type": [
+      "Monthly",
+      "1-Year",
+      "2-Year"
+    ],
+    "plan": [
+      "Basic",
+      "Standard",
+      "Premium"
+    ],
+    "payment_method": [
+      "Bank transfer",
+      "Cash at store",
+      "Credit card",
+      "Mobile wallet"
+    ],
+    "device_type": [
+      "Android",
+      "iPhone",
+      "Other"
+    ],
+    "has_home_internet": [
+      "Yes",
+      "No"
+    ]
+  },
+  "numeric_ranges": {
+    "age": {
+      "min": 18.0,
+      "max": 74.0,
+      "median": 36.0,
+      "mean": 36.17
+    },
+    "tenure_months": {
+      "min": 1.0,
+      "max": 72.0,
+      "median": 17.0,
+      "mean": 23.32
+    },
+    "data_usage_gb": {
+      "min": 2.0,
+      "max": 1288.8000000000002,
+      "median": 19.7,
+      "mean": 28.86
+    },
+    "voice_minutes": {
+      "min": 20.0,
+      "max": 807.0,
+      "median": 291.0,
+      "mean": 293.54
+    },
+    "sms_count": {
+      "min": 5.0,
+      "max": 68.0,
+      "median": 41.0,
+      "mean": 39.04
+    },
+    "num_services": {
+      "min": 1.0,
+      "max": 7.0,
+      "median": 3.0,
+      "mean": 3.4
+    },
+    "support_calls": {
+      "min": 0.0,
+      "max": 6.0,
+      "median": 1.0,
+      "mean": 1.28
+    },
+    "late_payments": {
+      "min": 0.0,
+      "max": 5.0,
+      "median": 1.0,
+      "mean": 0.76
+    },
+    "monthly_bill_egp": {
+      "min": 126.02,
+      "max": 1598.39,
+      "median": 370.42,
+      "mean": 408.71
+    },
+    "avg_daily_data_mb": {
+      "min": 0.0,
+      "max": 8972.3,
+      "median": 993.85,
+      "mean": 1399.68
+    },
+    "night_usage_pct": {
+      "min": 0.0,
+      "max": 94.0,
+      "median": 19.25,
+      "mean": 22.52
+    },
+    "streaming_hours_week": {
+      "min": 0.0,
+      "max": 20.3,
+      "median": 2.6500000000000004,
+      "mean": 5.12
+    },
+    "social_media_hours_week": {
+      "min": 0.0,
+      "max": 19.8,
+      "median": 8.2,
+      "mean": 7.81
+    },
+    "gaming_hours_week": {
+      "min": 0.0,
+      "max": 14.4,
+      "median": 1.2,
+      "mean": 2.77
+    },
+    "video_call_hours_week": {
+      "min": 0.0,
+      "max": 6.9,
+      "median": 2.4,
+      "mean": 2.53
+    },
+    "calls_per_day": {
+      "min": 0.0,
+      "max": 49.9,
+      "median": 4.8,
+      "mean": 6.53
+    },
+    "avg_call_minutes": {
+      "min": 0.1,
+      "max": 6.0,
+      "median": 2.3,
+      "mean": 2.54
+    },
+    "intl_calls_month": {
+      "min": 0.0,
+      "max": 13.0,
+      "median": 1.0,
+      "mean": 2.64
+    },
+    "roaming_days_year": {
+      "min": 0.0,
+      "max": 32.0,
+      "median": 3.0,
+      "mean": 6.46
+    },
+    "topups_per_month": {
+      "min": 0.0,
+      "max": 8.0,
+      "median": 4.0,
+      "mean": 3.56
+    },
+    "app_count": {
+      "min": 0.0,
+      "max": 52.0,
+      "median": 26.0,
+      "mean": 23.49
+    }
+  },
+  "personas": {
+    "0": {
+      "name": "Night Gamers & Heavy Streamers",
+      "desc": "High daily data, heavy night usage, excessive gaming and streaming hours."
+    },
+    "1": {
+      "name": "Budget / Light Users",
+      "desc": "Low data consumption, light streaming, highest frequency of small top-ups."
+    },
+    "2": {
+      "name": "Social Media Addicts",
+      "desc": "Moderate data, very high weekly social media hours, highest app counts."
+    },
+    "3": {
+      "name": "Business Jetsetters & Callers",
+      "desc": "High daily calls, longest voice duration, active international and roaming use."
+    },
+    "4": {
+      "name": "Extreme Night Power Users",
+      "desc": "Top 2% digital consumers, massive night bandwidth (>7 GB/day), high churn risk."
+    }
+  },
+  "services": [
+    "Antivirus",
+    "Cloud_Storage",
+    "Device_Installment",
+    "Extra_Minutes",
+    "Family_Line",
+    "Home_Internet",
+    "Intl_Calling",
+    "Landline",
+    "Mobile_Data_Pack",
+    "Mobile_Wallet",
+    "Roaming_Pack",
+    "Router_Upgrade",
+    "Streaming_Bundle"
+  ]
+}
