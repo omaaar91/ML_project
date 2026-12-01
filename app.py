@@ -9,6 +9,7 @@ import streamlit as st
 from src.llm_copilot import (
     get_langfuse_client,
     stream_retention_copilot,
+    generate_structured_retention_playbook,
     run_text_to_pandas_ceo,
     stream_batch_ceo_memo,
 )
@@ -446,15 +447,20 @@ with tab_copilot:
         """)
 
         complaint_text = st.text_area(
-            "🎧 Live Customer Complaint / Call Note (Optional):",
+            "🎧 Live Customer Complaint / Call Note (Protected by Llama Prompt Guard 2):",
             placeholder="مثال: العميل متعصب جداً بسبب بطء الإنترنت بالليل وتقطيع الألعاب وهيلغي الخط بكرة...",
             height=90
         )
-        target_lang = st.radio("Output Language:", ["Arabic", "English"], horizontal=True)
-        generate_btn = st.button("🚀 Generate AI Retention Playbook (Groq Live)", type="primary", use_container_width=True)
+        output_mode = st.radio(
+            "Response Mode:",
+            ["Structured Pydantic Playbook (JSON Guarded)", "Live Streaming Narrative"],
+            horizontal=True
+        )
+        target_lang = st.radio("Output Language (Streaming):", ["Arabic", "English"], horizontal=True)
+        generate_btn = st.button("🚀 Generate AI Retention Playbook (Groq + Guard)", type="primary", use_container_width=True)
 
     with cp_right:
-        st.markdown("#### 💬 Live Streaming AI Response")
+        st.markdown("#### 💬 AI Copilot Output & Security Guardrails")
 
         customer_ctx = {
             "customer_id": selected_id,
@@ -473,26 +479,46 @@ with tab_copilot:
 
         if generate_btn:
             try:
-                stream_gen = stream_retention_copilot(
-                    customer_ctx=customer_ctx,
-                    complaint_text=complaint_text,
-                    model_id=llm_choice,
-                    lang=target_lang
-                )
-                full_output = st.write_stream(stream_gen)
-                st.session_state["last_copilot_output"] = full_output
-                st.success("✅ Logged trace to Langfuse Cloud!")
+                if output_mode.startswith("Structured"):
+                    with st.spinner("🛡️ Running Llama Prompt Guard 2 & Validating Pydantic Schema..."):
+                        guard, playbook = generate_structured_retention_playbook(
+                            customer_ctx=customer_ctx,
+                            complaint_text=complaint_text,
+                            model_id=llm_choice
+                        )
+                    if not guard.is_safe:
+                        st.error(f"🚫 {guard.blocked_reason}")
+                    elif playbook is not None:
+                        st.success(f"🛡️ Prompt Guard: Safe (Injection Score: {guard.injection_score*100:.2f}%) | ✅ Pydantic Validated & Logged to Langfuse!")
+                        g1, g2, g3 = st.columns(3)
+                        g1.metric("Customer Sentiment", playbook.sentiment)
+                        g2.metric("Urgency Level", f"{playbook.urgency_level} / 5")
+                        g3.metric("Max Capped Discount", f"{playbook.recommended_discount_pct:.0f}%")
+                        st.markdown(f"**🔍 Root Cause:** {playbook.root_cause}")
+                        st.markdown(f"**🎧 Agent Talking Track:** {playbook.agent_talking_track}")
+                        st.markdown(f"**📌 CRM Next Action:** `{playbook.crm_next_action}`")
+                        st.session_state["last_copilot_output"] = playbook.sms_message
+                else:
+                    stream_gen = stream_retention_copilot(
+                        customer_ctx=customer_ctx,
+                        complaint_text=complaint_text,
+                        model_id=llm_choice,
+                        lang=target_lang
+                    )
+                    full_output = st.write_stream(stream_gen)
+                    st.session_state["last_copilot_output"] = full_output
+                    st.success("✅ Streamed & Logged to Langfuse Cloud!")
             except Exception as e:
-                st.error(f"Groq API Error: {e}")
+                st.error(f"AI Copilot / Validation Error: {e}")
 
         if "last_copilot_output" in st.session_state:
             st.markdown("---")
             st.markdown("##### ✍️ Human-in-the-Loop CRM Approval")
-            edited_msg = st.text_area("Review & Edit Final Message Before Dispatch:", value=st.session_state["last_copilot_output"], height=130)
+            edited_msg = st.text_area("Review & Edit Final Message Before Dispatch:", value=st.session_state["last_copilot_output"], height=120)
             if st.button("Approve & Send to CRM ✅"):
                 st.toast(f"Retention campaign approved & queued for {selected_id}!", icon="🚀")
         else:
-            st.info("👈 Click **'Generate AI Retention Playbook'** to stream personalized Arabic/English retention intelligence from Groq.")
+            st.info("👈 Click **'Generate AI Retention Playbook'** to run Prompt Guard + Pydantic/Streaming intelligence.")
 
 # ==============================================================================
 # TAB 5: CEO DATA CHAT (TEXT-TO-PANDAS) & BATCH SCORING
@@ -517,18 +543,19 @@ with tab_ceo:
         custom_q = st.text_input("اسأل سؤالاً عن البيانات بالعربية أو الإنجليزية:", value="" if preset_q.startswith("--") else preset_q)
         if st.button("🔍 Execute Query & Explain", type="primary"):
             if custom_q.strip():
-                with st.spinner("Translating question to Pandas & querying database..."):
+                with st.spinner("🛡️ Checking Prompt Guard & querying database..."):
                     try:
-                        expr, raw_res, ar_ans = run_text_to_pandas_ceo(custom_q, df_customers, model_id=llm_choice)
-                        st.markdown("**1. Generated Pandas Query:**")
-                        st.code(expr, language="python")
-                        st.markdown("**2. Exact Database Result:**")
-                        if isinstance(raw_res, (pd.DataFrame, pd.Series)):
-                            st.dataframe(raw_res)
+                        ceo_res = run_text_to_pandas_ceo(custom_q, df_customers, model_id=llm_choice)
+                        if not ceo_res.is_safe:
+                            st.error(ceo_res.executive_answer)
                         else:
-                            st.info(f"**Result:** `{raw_res}`")
-                        st.markdown("**3. Executive Summary:**")
-                        st.success(ar_ans)
+                            st.caption(f"🛡️ Prompt Guard: Safe (Injection Score: {ceo_res.injection_score*100:.2f}%)")
+                            st.markdown("**1. Generated Pandas Query:**")
+                            st.code(ceo_res.pandas_expression, language="python")
+                            st.markdown("**2. Exact Database Result:**")
+                            st.info(f"**Result:**\n```\n{ceo_res.raw_result}\n```")
+                            st.markdown("**3. Executive Summary:**")
+                            st.success(ceo_res.executive_answer)
                     except Exception as e:
                         st.error(f"Query Error: {e}")
             else:
