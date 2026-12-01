@@ -10,6 +10,7 @@ from src.llm_copilot import (
     get_langfuse_client,
     stream_retention_copilot,
     generate_structured_retention_playbook,
+    generate_bundle_offer_message,
     run_text_to_pandas_ceo,
     stream_batch_ceo_memo,
 )
@@ -426,6 +427,48 @@ with tab_recommender:
             else:
                 st.caption("No direct multi-item rule triggered; recommendations served via Cosine Affinity matrix.")
 
+    # AI Personalized Bundle Offer Generator (Based on Cosine Similarity + Customer Profile)
+    if selected_services:
+        st.markdown("---")
+        st.markdown("#### ✉️ تجهيز رسالة العرض المخصصة للعميل (AI Offer Generator via Cosine Similarity)")
+        st.caption(f"العميل الحالي: `{selected_id}` | الشريحة: `{detected_persona}` | الخدمات المرشحة: `{', '.join(combined_affinity.head(2).index.tolist())}`")
+
+        if st.button("✨ جهّز رسالة العرض بالـ AI عشان تتبعت", type="primary"):
+            bundle_ctx = {
+                "customer_id": selected_id,
+                "governorate": governorate,
+                "contract_type": contract_type,
+                "plan": plan,
+                "persona": detected_persona,
+            }
+            top_recs = list(combined_affinity.head(2).items())
+            with st.spinner("🤖 الموديل بيصمم عرض مخصص بناءً على تشابه الخدمات (Cosine Similarity) وبيدققه بـ Pydantic..."):
+                try:
+                    offer_res = generate_bundle_offer_message(
+                        customer_ctx=bundle_ctx,
+                        current_services=selected_services,
+                        top_recommendations=top_recs,
+                        model_id=llm_choice,
+                    )
+                    st.session_state["last_bundle_offer"] = offer_res
+                    st.session_state["bundle_sms_editor"] = offer_res.sms_offer_message
+                    st.success("✅ تم توليد العرض والتحقق منه بـ Pydantic وتسجيله في Langfuse!")
+                except Exception as e:
+                    st.error(f"Error generating bundle offer: {e}")
+
+        if "last_bundle_offer" in st.session_state:
+            off = st.session_state["last_bundle_offer"]
+            o1, o2 = st.columns([1.4, 0.6])
+            o1.info(f"**🎁 اسم العرض:** {off.bundle_title}\n\n**💡 القيمة للعميل:** {off.value_proposition}")
+            o2.metric("الخصم المعتمد (Capped ≤25%)", f"{off.discount_pct:.0f}%")
+            final_offer_sms = st.text_area(
+                "📱 رسالة الـ SMS الجاهزة للإرسال (قابلة للتعديل):",
+                height=100,
+                key="bundle_sms_editor"
+            )
+            if st.button("🚀 اعتماد وإرسال العرض للعميل الآن", key="send_bundle_sms_btn"):
+                st.toast(f"تم إرسال عرض '{off.bundle_title}' للعميل {selected_id} بنجاح!", icon="✉️")
+
 # ==============================================================================
 # TAB 4: AI RETENTION COPILOT (GROQ + LANGFUSE LIVE STREAMING)
 # ==============================================================================
@@ -498,6 +541,7 @@ with tab_copilot:
                         st.markdown(f"**🎧 Agent Talking Track:** {playbook.agent_talking_track}")
                         st.markdown(f"**📌 CRM Next Action:** `{playbook.crm_next_action}`")
                         st.session_state["last_copilot_output"] = playbook.sms_message
+                        st.session_state["copilot_sms_editor"] = playbook.sms_message
                 else:
                     stream_gen = stream_retention_copilot(
                         customer_ctx=customer_ctx,
@@ -507,6 +551,7 @@ with tab_copilot:
                     )
                     full_output = st.write_stream(stream_gen)
                     st.session_state["last_copilot_output"] = full_output
+                    st.session_state["copilot_sms_editor"] = full_output
                     st.success("✅ Streamed & Logged to Langfuse Cloud!")
             except Exception as e:
                 st.error(f"AI Copilot / Validation Error: {e}")
@@ -514,7 +559,9 @@ with tab_copilot:
         if "last_copilot_output" in st.session_state:
             st.markdown("---")
             st.markdown("##### ✍️ Human-in-the-Loop CRM Approval")
-            edited_msg = st.text_area("Review & Edit Final Message Before Dispatch:", value=st.session_state["last_copilot_output"], height=120)
+            if "copilot_sms_editor" not in st.session_state:
+                st.session_state["copilot_sms_editor"] = st.session_state["last_copilot_output"]
+            edited_msg = st.text_area("Review & Edit Final Message Before Dispatch:", height=120, key="copilot_sms_editor")
             if st.button("Approve & Send to CRM ✅"):
                 st.toast(f"Retention campaign approved & queued for {selected_id}!", icon="🚀")
         else:

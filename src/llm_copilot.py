@@ -7,7 +7,7 @@ import numpy as np
 from dotenv import load_dotenv
 from groq import Groq
 
-from src.schemas import GuardResult, RetentionPlaybook, CEOCallResult
+from src.schemas import GuardResult, RetentionPlaybook, CEOCallResult, BundleOfferMessage
 
 try:
     from langfuse import Langfuse
@@ -166,6 +166,78 @@ def generate_structured_retention_playbook(
         except Exception:
             pass
 
+
+def generate_bundle_offer_message(
+    customer_ctx: dict,
+    current_services: list[str],
+    top_recommendations: list[tuple[str, float]],
+    model_id: str = "openai/gpt-oss-120b",
+) -> BundleOfferMessage:
+    """
+    Generates a Pydantic-validated Egyptian Arabic promotional SMS offer for a customer
+    based on their Cosine Similarity service recommendations and persona.
+    """
+    client = get_groq_client()
+    lf = get_langfuse_client()
+
+    schema_json = json.dumps(BundleOfferMessage.model_json_schema(), ensure_ascii=False)
+    rec_summary = ", ".join([f"{svc} (Affinity: {score:.3f})" for svc, score in top_recommendations])
+
+    system_prompt = (
+        "أنت خبير تسويق وعروض في شركة الاتصالات المصرية 'Nile Connect'. "
+        "أجب بصيغة JSON صالحة فقط تطابق الـ Schema المطلوب باللغة العربية. "
+        "قواعد صارمة: الحد الأقصى للخصم المسموح به هو 25% (discount_pct <= 25). "
+        "اكتب رسالة الـ SMS بالعامية المصرية الراقية والجذابة، وممنوع تماماً ذكر مصطلحات تقنية مثل (Cosine أو Similarity أو Apriori أو Lift أو Affinity أو Churn) داخل رسالة العميل."
+    )
+
+    user_prompt = f"""بيانات العميل:
+- كود العميل: {customer_ctx.get('customer_id', 'عميل جديد')} | المحافظة: {customer_ctx.get('governorate')}
+- العقد: {customer_ctx.get('contract_type')} | الباقة: {customer_ctx.get('plan')}
+- الشريحة السلوكية: {customer_ctx.get('persona', 'عام')}
+- الخدمات الحالية المختارة: {', '.join(current_services)}
+- الخدمات المكملة المرشحة حسب تشابه السلات (Cosine Similarity): {rec_summary}
+
+أرجع JSON صالح يطابق الـ Schema التالي:
+{schema_json}"""
+
+    t0 = time.perf_counter()
+    resp = client.chat.completions.create(
+        model=model_id,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.3,
+        max_tokens=900,
+    )
+    latency_ms = (time.perf_counter() - t0) * 1000
+    raw_content = resp.choices[0].message.content
+    match = re.search(r"\{.*\}", raw_content, re.DOTALL)
+    json_str = match.group(0) if match else raw_content
+    offer_obj = BundleOfferMessage.model_validate_json(json_str)
+
+    if lf is not None:
+        try:
+            with lf.start_as_current_observation(
+                name="cosine_bundle_offer_generator",
+                as_type="generation",
+                model=model_id,
+                input=user_prompt,
+                metadata={
+                    "customer_id": str(customer_ctx.get("customer_id", "Simulated")),
+                    "current_services": current_services,
+                    "top_recommended": [s for s, _ in top_recommendations],
+                    "latency_ms": round(latency_ms, 1),
+                },
+            ) as gen:
+                gen.update(output=offer_obj.model_dump_json())
+                lf.score_current_trace(name="pydantic_valid", value=1.0)
+            lf.flush()
+        except Exception:
+            pass
+
+    return offer_obj
+
     return guard, playbook
 
 
@@ -265,6 +337,78 @@ Provide:
             pass
 
 
+def generate_bundle_offer_message(
+    customer_ctx: dict,
+    current_services: list[str],
+    top_recommendations: list[tuple[str, float]],
+    model_id: str = "openai/gpt-oss-120b",
+) -> BundleOfferMessage:
+    """
+    Generates a Pydantic-validated Egyptian Arabic promotional SMS offer for a customer
+    based on their Cosine Similarity service recommendations and persona.
+    """
+    client = get_groq_client()
+    lf = get_langfuse_client()
+
+    schema_json = json.dumps(BundleOfferMessage.model_json_schema(), ensure_ascii=False)
+    rec_summary = ", ".join([f"{svc} (Affinity: {score:.3f})" for svc, score in top_recommendations])
+
+    system_prompt = (
+        "أنت خبير تسويق وعروض في شركة الاتصالات المصرية 'Nile Connect'. "
+        "أجب بصيغة JSON صالحة فقط تطابق الـ Schema المطلوب باللغة العربية. "
+        "قواعد صارمة: الحد الأقصى للخصم المسموح به هو 25% (discount_pct <= 25). "
+        "اكتب رسالة الـ SMS بالعامية المصرية الراقية والجذابة، وممنوع تماماً ذكر مصطلحات تقنية مثل (Cosine أو Similarity أو Apriori أو Lift أو Affinity أو Churn) داخل رسالة العميل."
+    )
+
+    user_prompt = f"""بيانات العميل:
+- كود العميل: {customer_ctx.get('customer_id', 'عميل جديد')} | المحافظة: {customer_ctx.get('governorate')}
+- العقد: {customer_ctx.get('contract_type')} | الباقة: {customer_ctx.get('plan')}
+- الشريحة السلوكية: {customer_ctx.get('persona', 'عام')}
+- الخدمات الحالية المختارة: {', '.join(current_services)}
+- الخدمات المكملة المرشحة حسب تشابه السلات (Cosine Similarity): {rec_summary}
+
+أرجع JSON صالح يطابق الـ Schema التالي:
+{schema_json}"""
+
+    t0 = time.perf_counter()
+    resp = client.chat.completions.create(
+        model=model_id,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.3,
+        max_tokens=900,
+    )
+    latency_ms = (time.perf_counter() - t0) * 1000
+    raw_content = resp.choices[0].message.content
+    match = re.search(r"\{.*\}", raw_content, re.DOTALL)
+    json_str = match.group(0) if match else raw_content
+    offer_obj = BundleOfferMessage.model_validate_json(json_str)
+
+    if lf is not None:
+        try:
+            with lf.start_as_current_observation(
+                name="cosine_bundle_offer_generator",
+                as_type="generation",
+                model=model_id,
+                input=user_prompt,
+                metadata={
+                    "customer_id": str(customer_ctx.get("customer_id", "Simulated")),
+                    "current_services": current_services,
+                    "top_recommended": [s for s, _ in top_recommendations],
+                    "latency_ms": round(latency_ms, 1),
+                },
+            ) as gen:
+                gen.update(output=offer_obj.model_dump_json())
+                lf.score_current_trace(name="pydantic_valid", value=1.0)
+            lf.flush()
+        except Exception:
+            pass
+
+    return offer_obj
+
+
 def run_text_to_pandas_ceo(question: str, df_customers: pd.DataFrame, model_id: str = "qwen/qwen3.8-27b") -> CEOCallResult:
     """
     Guards CEO question against prompt injection, translates to a safe Pandas expression,
@@ -356,6 +500,78 @@ Question: {question}"""
         except Exception:
             pass
 
+
+def generate_bundle_offer_message(
+    customer_ctx: dict,
+    current_services: list[str],
+    top_recommendations: list[tuple[str, float]],
+    model_id: str = "openai/gpt-oss-120b",
+) -> BundleOfferMessage:
+    """
+    Generates a Pydantic-validated Egyptian Arabic promotional SMS offer for a customer
+    based on their Cosine Similarity service recommendations and persona.
+    """
+    client = get_groq_client()
+    lf = get_langfuse_client()
+
+    schema_json = json.dumps(BundleOfferMessage.model_json_schema(), ensure_ascii=False)
+    rec_summary = ", ".join([f"{svc} (Affinity: {score:.3f})" for svc, score in top_recommendations])
+
+    system_prompt = (
+        "أنت خبير تسويق وعروض في شركة الاتصالات المصرية 'Nile Connect'. "
+        "أجب بصيغة JSON صالحة فقط تطابق الـ Schema المطلوب باللغة العربية. "
+        "قواعد صارمة: الحد الأقصى للخصم المسموح به هو 25% (discount_pct <= 25). "
+        "اكتب رسالة الـ SMS بالعامية المصرية الراقية والجذابة، وممنوع تماماً ذكر مصطلحات تقنية مثل (Cosine أو Similarity أو Apriori أو Lift أو Affinity أو Churn) داخل رسالة العميل."
+    )
+
+    user_prompt = f"""بيانات العميل:
+- كود العميل: {customer_ctx.get('customer_id', 'عميل جديد')} | المحافظة: {customer_ctx.get('governorate')}
+- العقد: {customer_ctx.get('contract_type')} | الباقة: {customer_ctx.get('plan')}
+- الشريحة السلوكية: {customer_ctx.get('persona', 'عام')}
+- الخدمات الحالية المختارة: {', '.join(current_services)}
+- الخدمات المكملة المرشحة حسب تشابه السلات (Cosine Similarity): {rec_summary}
+
+أرجع JSON صالح يطابق الـ Schema التالي:
+{schema_json}"""
+
+    t0 = time.perf_counter()
+    resp = client.chat.completions.create(
+        model=model_id,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.3,
+        max_tokens=900,
+    )
+    latency_ms = (time.perf_counter() - t0) * 1000
+    raw_content = resp.choices[0].message.content
+    match = re.search(r"\{.*\}", raw_content, re.DOTALL)
+    json_str = match.group(0) if match else raw_content
+    offer_obj = BundleOfferMessage.model_validate_json(json_str)
+
+    if lf is not None:
+        try:
+            with lf.start_as_current_observation(
+                name="cosine_bundle_offer_generator",
+                as_type="generation",
+                model=model_id,
+                input=user_prompt,
+                metadata={
+                    "customer_id": str(customer_ctx.get("customer_id", "Simulated")),
+                    "current_services": current_services,
+                    "top_recommended": [s for s, _ in top_recommendations],
+                    "latency_ms": round(latency_ms, 1),
+                },
+            ) as gen:
+                gen.update(output=offer_obj.model_dump_json())
+                lf.score_current_trace(name="pydantic_valid", value=1.0)
+            lf.flush()
+        except Exception:
+            pass
+
+    return offer_obj
+
     return CEOCallResult(
         is_safe=True,
         injection_score=guard.injection_score,
@@ -406,3 +622,75 @@ def stream_batch_ceo_memo(summary_stats: dict, model_id: str = "openai/gpt-oss-1
             lf.flush()
         except Exception:
             pass
+
+
+def generate_bundle_offer_message(
+    customer_ctx: dict,
+    current_services: list[str],
+    top_recommendations: list[tuple[str, float]],
+    model_id: str = "openai/gpt-oss-120b",
+) -> BundleOfferMessage:
+    """
+    Generates a Pydantic-validated Egyptian Arabic promotional SMS offer for a customer
+    based on their Cosine Similarity service recommendations and persona.
+    """
+    client = get_groq_client()
+    lf = get_langfuse_client()
+
+    schema_json = json.dumps(BundleOfferMessage.model_json_schema(), ensure_ascii=False)
+    rec_summary = ", ".join([f"{svc} (Affinity: {score:.3f})" for svc, score in top_recommendations])
+
+    system_prompt = (
+        "أنت خبير تسويق وعروض في شركة الاتصالات المصرية 'Nile Connect'. "
+        "أجب بصيغة JSON صالحة فقط تطابق الـ Schema المطلوب باللغة العربية. "
+        "قواعد صارمة: الحد الأقصى للخصم المسموح به هو 25% (discount_pct <= 25). "
+        "اكتب رسالة الـ SMS بالعامية المصرية الراقية والجذابة، وممنوع تماماً ذكر مصطلحات تقنية مثل (Cosine أو Similarity أو Apriori أو Lift أو Affinity أو Churn) داخل رسالة العميل."
+    )
+
+    user_prompt = f"""بيانات العميل:
+- كود العميل: {customer_ctx.get('customer_id', 'عميل جديد')} | المحافظة: {customer_ctx.get('governorate')}
+- العقد: {customer_ctx.get('contract_type')} | الباقة: {customer_ctx.get('plan')}
+- الشريحة السلوكية: {customer_ctx.get('persona', 'عام')}
+- الخدمات الحالية المختارة: {', '.join(current_services)}
+- الخدمات المكملة المرشحة حسب تشابه السلات (Cosine Similarity): {rec_summary}
+
+أرجع JSON صالح يطابق الـ Schema التالي:
+{schema_json}"""
+
+    t0 = time.perf_counter()
+    resp = client.chat.completions.create(
+        model=model_id,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        temperature=0.3,
+        max_tokens=900,
+    )
+    latency_ms = (time.perf_counter() - t0) * 1000
+    raw_content = resp.choices[0].message.content
+    match = re.search(r"\{.*\}", raw_content, re.DOTALL)
+    json_str = match.group(0) if match else raw_content
+    offer_obj = BundleOfferMessage.model_validate_json(json_str)
+
+    if lf is not None:
+        try:
+            with lf.start_as_current_observation(
+                name="cosine_bundle_offer_generator",
+                as_type="generation",
+                model=model_id,
+                input=user_prompt,
+                metadata={
+                    "customer_id": str(customer_ctx.get("customer_id", "Simulated")),
+                    "current_services": current_services,
+                    "top_recommended": [s for s, _ in top_recommendations],
+                    "latency_ms": round(latency_ms, 1),
+                },
+            ) as gen:
+                gen.update(output=offer_obj.model_dump_json())
+                lf.score_current_trace(name="pydantic_valid", value=1.0)
+            lf.flush()
+        except Exception:
+            pass
+
+    return offer_obj

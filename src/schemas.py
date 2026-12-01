@@ -63,3 +63,23 @@ class CEOCallResult(BaseModel):
     pandas_expression: Optional[str] = None
     raw_result: Optional[str] = None
     executive_answer: str
+
+
+class BundleOfferMessage(BaseModel):
+    """Validated cross-sell offer message generated from Cosine Similarity recommendations."""
+    bundle_title: str = Field(min_length=4, max_length=100)
+    discount_pct: float = Field(ge=0.0, le=25.0)
+    value_proposition: str = Field(min_length=10, max_length=300)
+    sms_offer_message: str = Field(min_length=10, max_length=360)
+
+    @field_validator("sms_offer_message")
+    @classmethod
+    def check_clean_offer_sms(cls, v: str) -> str:
+        forbidden = ["cosine", "similarity", "apriori", "lift", "churn", "affinity"]
+        lower_v = v.lower()
+        for term in forbidden:
+            if term in lower_v:
+                raise ValueError(f"Offer SMS leaked internal term: '{term}'")
+        if re.search(r"[\u4e00-\u9fff\u3040-\u30ff]", v):
+            raise ValueError("Offer SMS contains invalid non-Arabic/CJK characters.")
+        return v.strip()
